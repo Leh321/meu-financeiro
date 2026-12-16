@@ -42,4 +42,4 @@ Sem preencher `js/config.js`, o app roda em modo local, sem login, e os dados fi
 Com o login ativo, os dados financeiros de cada pessoa ficam armazenados no Supabase, protegidos por regras de acesso por usuário. Quem distribui o sistema é responsável por informar isso aos usuários (política de privacidade, LGPD). Cada usuário pode excluir a própria conta em Configurações.
 
 ## Licença
-MIT. Veja o arquivo `LICENSE` e troque `[SEU NOME]` pelo seu nome.
+MIT. Veja o arquivo `LICENSE`
