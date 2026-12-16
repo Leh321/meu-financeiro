@@ -1,0 +1,29 @@
+/* Ações dos botões e navegação */
+/* ===== Ações ===== */
+const by=(k,id)=>db[k].find(x=>x.id===id);
+const ACT={menu:()=>document.body.classList.toggle('nv'),nav:id=>{S.view=id;S.card=null;document.body.classList.remove('nv');render()},tab:id=>{S.tab=id;render()},
+ newMov:()=>movForm(),editMov:id=>movForm(by('movs',id)),delMov:id=>ask('Excluir esta movimentação?',()=>db.movs=db.movs.filter(m=>m.id!==id)),
+ newCard:()=>cardForm(),editCard:id=>cardForm(by('cards',id)),open:id=>{S.card=id;S.tab='cur';render()},back:()=>{S.card=null;render()},
+ delCard:id=>ask('Excluir o cartão e todas as suas compras e parcelas?',()=>{db.cards=db.cards.filter(c=>c.id!==id);db.purchases=db.purchases.filter(p=>p.cardId!==id);db.installments=db.installments.filter(i=>i.cardId!==id);db.invoicePayments=db.invoicePayments.filter(p=>p.cardId!==id);S.card=null}),
+ newBuy:id=>buyForm({},id),editBuy:id=>buyForm(by('purchases',id)),delBuy:id=>ask('Cancelar a compra e remover todas as parcelas?',()=>{db.purchases=db.purchases.filter(p=>p.id!==id);db.installments=db.installments.filter(i=>i.purchaseId!==id)}),
+ pay:id=>{const[cid,ym]=id.split('|'),c=by('cards',cid),t=sum(db.installments.filter(i=>i.cardId===cid&&i.ym===ym),i=>i.amount);modal('Pagar fatura de '+ml(ym),`<p>Valor da fatura: <b>${fmt(t)}</b></p>`+fld('Data do pagamento','date',todayISO(),'date','required'),d=>{if(isPaid(cid,ym))return'Esta fatura já está paga.';db.invoicePayments.push({id:uid(),cardId:cid,ym,amount:t,date:d.date})},'Confirmar pagamento')},
+ undo:id=>{const[cid,ym]=id.split('|');ask('Desfazer o pagamento desta fatura?',()=>db.invoicePayments=db.invoicePayments.filter(p=>!(p.cardId===cid&&p.ym===ym)))},
+ newFix:()=>fixForm(),editFix:id=>fixForm(by('fixed',id)),delFix:id=>ask('Excluir esta conta fixa?',()=>db.fixed=db.fixed.filter(f=>f.id!==id)),
+ payFix:id=>{const[fid,d]=id.split('|'),f=by('fixed',fid);if(fxPaid(f,d))return;db.movs.push({id:uid(),type:'out',desc:f.name,amount:f.amount,date:todayISO(),cat:f.cat,pay:'PIX',notes:'Conta fixa de '+fd(d),ref:'fx:'+fid+':'+d});save();render()},
+ newDebt:()=>debtForm(),editDebt:id=>debtForm(by('debts',id)),delDebt:id=>ask('Excluir a dívida e seu histórico de pagamentos?',()=>{db.debts=db.debts.filter(d=>d.id!==id);db.debtPayments=db.debtPayments.filter(p=>p.debtId!==id);db.movs=db.movs.filter(m=>m.ref!=='dp:'+id)}),
+ payDebt:id=>{const d=by('debts',id);modal('Pagamento: '+esc(d.name),`<p>Restante: <b>${fmt(dRem(d))}</b></p>`+fld('Valor pago (R$)','amount',inC(Math.min(dPv(d),dRem(d))),'text','required inputmode="decimal"')+fld('Data','date',todayISO(),'date','required'),x=>{const a=toC(x.amount);if(!(a>0))return'Informe o valor pago.';if(a>dRem(d))return'O valor é maior que o saldo devedor.';db.debtPayments.push({id:uid(),debtId:id,amount:a,date:x.date});db.movs.push({id:uid(),type:'out',desc:'Dívida: '+d.name,amount:a,date:x.date,cat:'dividas',pay:'PIX',notes:'',ref:'dp:'+id})},'Registrar pagamento')},
+ histDebt:id=>modal('Histórico de pagamentos',tbl(['Data','Valor'],db.debtPayments.filter(p=>p.debtId===id).sort((a,b)=>b.date.localeCompare(a.date)).map(p=>tr([fd(p.date),fmt(p.amount)]))),()=>{},'Fechar'),
+ newCat:()=>catForm(),editCat:id=>catForm(by('cats',id)),
+ delCat:id=>{const c=by('cats',id),all=[...db.movs,...db.installments,...db.purchases,...db.fixed];if(!all.some(x=>x.cat===id))return ask(`Excluir “${esc(c.name)}”?`,()=>db.cats=db.cats.filter(x=>x.id!==id));
+  modal('Mover lançamentos',`<p>Há lançamentos em “${esc(c.name)}”. Escolha a categoria que vai recebê-los.</p>`+sel('Nova categoria','to',db.cats.filter(x=>x.id!==id&&x.type===c.type).map(x=>[x.id,x.name])),d=>{if(!d.to)return'Crie outra categoria do mesmo tipo antes.';all.forEach(x=>{if(x.cat===id)x.cat=d.to});db.cats=db.cats.filter(x=>x.id!==id)},'Mover e excluir')},
+ profile:()=>modal('Perfil',fld('Seu nome','name',db.settings.name)+fld('Saldo inicial (R$)','initial',inC(db.settings.initial),'text','inputmode="decimal"'),d=>{const v=d.initial.trim()?toC(d.initial):0;if(isNaN(v))return'Saldo inicial inválido.';db.settings={name:d.name.trim(),initial:v}}),
+ expJ:()=>showTxt('Backup em JSON',JSON.stringify(db)),expC:()=>showTxt('Exportação em CSV',csv()),
+ imp:()=>{const f=modal('Importar backup',`<label>Arquivo JSON<input type="file" accept=".json,application/json"></label><label>Ou cole o conteúdo<textarea name="j"></textarea></label>`,d=>{let o;try{o=JSON.parse(d.j)}catch(e){return'JSON inválido.'}if(!Array.isArray(o.cards)||!Array.isArray(o.movs))return'Este arquivo não parece um backup do Meu Financeiro.';db=Object.assign(fresh(),o)},'Importar');f.querySelector('input[type=file]').onchange=e=>{const r=new FileReader();r.onload=()=>f.querySelector('textarea').value=r.result;r.readAsText(e.target.files[0])}},
+ reset:()=>ask('Apagar todos os dados e voltar ao início? Faça um backup antes.',()=>{db=fresh();S.card=null})};
+document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t&&ACT[t.dataset.a])ACT[t.dataset.a](t.dataset.id)});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('cc'))e.target.click()});
+document.addEventListener('change',e=>{const k=e.target.dataset.s;if(k){S[k]=e.target.value;render()}});
+
+const NAV=[['dash','Dashboard'],['mov','Movimentações'],['cards','Cartões de crédito'],['fixed','Contas fixas'],['debts','Dívidas'],['plan','Planejamento mensal'],['comp','Comparativo financeiro'],['cats','Categorias'],['conf','Configurações']];
+$('#nav').innerHTML='<h2>Meu <span>Financeiro</span></h2>'+NAV.map(n=>`<button data-a="nav" data-id="${n[0]}">${n[1]}</button>`).join('');
+function render(){document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.id===S.view));try{$('#main').innerHTML=V[S.view]();A[S.view]&&A[S.view]()}catch(e){$('#main').innerHTML='<div class="pn"><b>Não foi possível exibir esta tela.</b><br><small>'+esc(e.message)+'</small></div>'}}
